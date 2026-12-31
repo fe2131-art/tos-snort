@@ -1,0 +1,182 @@
+# ============================================================
+# Snort v0.5.6 for TOS 7 (#1147)
+# - Upstream: https://github.com/v0l/snort
+#   (MIT; LICENSE at main: 1,068 B, sha256
+#   25563c20b7848d88128636c348ad40c54c34891ff5a8ca228256b1ba3139c42f,
+#   the canonical MIT text. Copyright (c) 2023 Kieran (v0l).
+#   No carve-out, no commercial licence. gh API also says
+#   MIT. Repo is public, archived: false, 352 stars, last
+#   push 2026-12-30. GitHub Release v0.5.6 (2026-11-16)
+#   matches the Hub tag push, so this is a formal release
+#   packaging, not a beta build like pyload-ng #1144.
+#   See research/terramaster-apps-1147.md section 2.)
+# - Image: voidic/snort:v0.5.6 on Docker Hub.
+#   Measured via the Hub + registry APIs on 2026-12-31:
+#   amd64 25,062,449 B
+#   sha256:db6e132c26d03ab8cd6ad46c3edf70b3f28f66d04975927d9d81b103c5661e55,
+#   arm64 25,380,224 B
+#   sha256:037e7cf44ba6361d9a1cb96db62d01c5e2614920dd826d4065726436d1340523;
+#   manifest index sha256:b680ecc8ccf7a76a59b61a403204dc2c796c8b7a013afd754e9e4df2bfa4c6ef.
+#   The version tag v0.5.6 is pinned; it is the semver max
+#   pinned tag (Hub has 24 tags including latest; 23
+#   version tags; v0.1.17-test is a test tag, not stable).
+#   No DRIFT vs the pool (20261231jq section 1). The image
+#   config (both arches) says User none (= root default),
+#   WorkingDir "/app", Entrypoint none, Cmd
+#   ["/app/nostr-ssr"], ExposedPorts 3000/tcp only,
+#   Volumes none, Healthcheck none,
+#   Env BIND=0.0.0.0:3000, DIST=/app/dist,
+#   CONFIG=/app/ssr.json, Labels none. History shows no
+#   privileged / host network / docker.sock / device.
+#   The image was built 2026-11-16 from the v0.5.6 tag.
+# - The image is the SSR build (Dockerfile.ssr), NOT the
+#   nginx Dockerfile: the runtime base is
+#   voidic/nostr-ssr:latest (a Rust binary that serves the
+#   React SPA as server-rendered HTML from an in-memory
+#   mirror of relay events) and the static build is copied
+#   to /app/dist with ssr.json at /app/ssr.json. The
+#   Dockerfile body's nginx-unprivileged image (port 8080)
+#   is a different build and is NOT what Hub serves.
+# - The author's CI (.github/workflows/docker.yml) pushes
+#   voidic/snort:latest (main) and voidic/snort:${tag}
+#   (version tags) from Dockerfile.ssr on
+#   linux/amd64,linux/arm64, so voidic is the author
+#   Kieran's (v0l) account, not a third-party mirror.
+# - License: MIT (AppSpec license_name).
+# - Single container, ONE published port: Web UI on 3000
+#   inside, 19771 on the NAS (coordinator allocation; see
+#   the port note below). The x-app-meta web port is
+#   19771, the review entry.
+# - Nostr relays are a decentralized network, not an
+#   external service: the SSR server backfills its
+#   in-memory mirror from 4 public relays in ssr.json
+#   (relay.snort.social, nos.lol, relay.damus.io,
+#   relay.primal.net) and the browser connects to the
+#   default public relays (packages/system/src/const.ts
+#   DefaultRelays, 5 relays) directly. No account, API
+#   key or central server is needed, and the user can
+#   change the relay list. The same shape as Deluge
+#   #1013 (BitTorrent tracker/DHT/peers are its core
+#   function, listed), holesail-switchboard #1141
+#   (Hyperswarm DHT) and oniondrop #1142 (Tor network).
+#   It is NOT the C pattern of a service that depends on
+#   one specific external service. NIP-05 names and LNURL
+#   are resolved through a proxy to the author's
+#   api.snort.social (ssr.json proxy); the public feed
+#   works without it.
+# - Browser analytics: the client sends anonymous usage
+#   events (event name, hostname, referrer, page URL; no
+#   keys, no public keys, no event contents) to the
+#   author's pa.v0l.io when CONFIG.features.analytics is
+#   true (default.json: true) and the user's telemetry
+#   preference is on (default true). It can be turned off
+#   in Settings. There is no server-side telemetry and no
+#   update check. This is disclosed in the api_disclosure
+#   and the .lang; the package does not disable it (it
+#   keeps the upstream default).
+# - Non-root: the image runs as root by default (no USER
+#   in the Dockerfile) but the binary only reads
+#   /app/dist and /app/ssr.json, listens on the
+#   unprivileged port 3000, and keeps its relay mirror in
+#   memory (cache_max_mb 48). The nostr-ssr production
+#   code has no disk writes: every fs::write / create_dir
+#   hit in src/*.rs is inside #[cfg(test)] test code
+#   writing to std::env::temp_dir(). This package makes
+#   non-root explicit with user "1000:1000" (numeric uid;
+#   no passwd entry is needed) and NO wrapper: there is
+#   nothing to probe, no password to seed, and no D18
+#   fallback target, because there is no writable path.
+#   No root_exemption is needed: root is avoided, so V1
+#   does not apply. cap_add is not needed (3000 is an
+#   unprivileged port). HOME is not set (the binary needs
+#   none; the boot check proves it). If the boot check
+#   finds a write outside /tmp, the design switches to a
+#   wrapper + live-dir fallback and this research file is
+#   revised -- see research/terramaster-apps-1147.md
+#   section 4.
+# - No default password: there is no server-side account
+#   at all. Sign in with a Nostr key: a browser extension
+#   (NIP-07), a remote signer (NIP-46 bunker), or by
+#   pasting a private key (nsec / hex / mnemonic). Keys
+#   stay in the browser and are never sent to the server.
+#   The public feed is readable without login, so the
+#   review entry is not a login wall. The .lang tells the
+#   user how to sign in.
+# - Volumes: none. The server keeps no persistent state
+#   (keys live in the browser, the relay mirror is in
+#   memory), so no appdata folder is created and there is
+#   no D18 fallback target. Uninstalling removes no
+#   server-side data; keys in the browser's localStorage
+#   are the user's to delete in the browser.
+# - Healthcheck: the image ships none. The compose
+#   probes GET / with busybox wget (alpine-minirootfs
+#   ships busybox; the boot check Phase D proves /bin/wget
+#   or /usr/bin/wget exists before this probe is trusted).
+#   GET / returns 200 with server-rendered HTML even
+#   before the first relay sync completes. NOT a
+#   --version probe. The compose repeats the probe because
+#   verify requires a healthcheck: key in the compose
+#   (F2/F7 gate); the image healthcheck alone would not
+#   satisfy it (there is none). start_period 60s covers
+#   first start (the first relay sync takes about 10s);
+#   the boot check measures the real time to ready and
+#   60s is adjusted here if it proves wrong. The probe
+#   hardcodes port 3000: the package port is always 3000
+#   (the BIND override is harness-only; Phase G runs the
+#   equivalent probe against the test port manually).
+# - BIND is the harness-only test-port override: the
+#   boot check runs the binary with BIND=0.0.0.0:19098.
+#   The package itself always uses BIND=0.0.0.0:3000.
+#   No config file is rewritten (ssr.json is untouched).
+# - read_only is NOT set (not a TOS package requirement;
+#   the app writes nothing to its rootfs by design, and
+#   the boot check Phase F proves it).
+# - stop_grace_period 30s (other apps use 30s; the Rust
+#   binary stops in seconds. The boot check measures the
+#   real shutdown time and 30s is raised here if it
+#   proves too short).
+# - Ports note (allocation -- READ FIRST): the
+#   coordinator assigned host port 19771 to this app
+#   (pool 20261231jq, total bc). This package uses host
+#   port 19771, verified free in research/src/AppSpec
+#   (the only hit is the total bc allocation line).
+#   #1141's extra mappings (19757-19766) do not overlap.
+#   The coordinator must confirm the 19771 allocation
+#   before submission.
+# ============================================================
+version: "3.8"
+
+services:
+  __APP_ID__:
+    image: voidic/snort:v0.5.6
+    container_name: __APP_ID__
+    restart: unless-stopped
+    stop_grace_period: 30s
+    user: "1000:1000"
+    environment:
+      - TZ=UTC
+      - BIND=0.0.0.0:3000
+      - DIST=/app/dist
+      - CONFIG=/app/ssr.json
+    ports:
+      - "19771:3000"
+    # Healthcheck: busybox wget GET / (the SSR-rendered
+    # front page). GET / needs no auth and no DB check.
+    # NOT a --version probe. The compose repeats the probe
+    # because verify requires a healthcheck: key in the
+    # compose; the image ships no healthcheck (F2/F7 gate).
+    # The probe hardcodes port 3000: the package port is
+    # always 3000 (the BIND override is harness-only;
+    # Phase G runs the equivalent probe against the test
+    # port manually).
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1:3000/ || exit 1"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 60s
+
+x-app-meta:
+  web:
+    port: 19771
+    protocol: http
