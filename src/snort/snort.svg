@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+  <!-- snort: a speech bubble with a lightning bolt, Nostr-inspired. Self-drawn, no trademark. -->
+  <path d="M32 4 C16 4 4 15 4 29 C4 41 12 50 23 53 L20 60 L30 54 C31 54 31 54 32 54 C48 54 60 43 60 29 C60 15 48 4 32 4 Z" fill="#7c5cbf" stroke="#3d2b63" stroke-width="2"/>
+  <path d="M35 12 L20 34 L30 34 L28 50 L44 28 L33 28 Z" fill="#ffd23e" stroke="#8a6d00" stroke-width="1.5"/>
+</svg>
